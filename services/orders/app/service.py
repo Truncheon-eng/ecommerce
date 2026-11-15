@@ -113,10 +113,13 @@ def create_order(cart_id: str, public_id: str) -> tuple[Order, bool]:
         db.session.rollback()
         raise
 
-
     # TODO: подумать о более правильной обработке
+    current_app.logger.warning("ORDER SAVED: %s", order.public_id)
+
     try:
+        current_app.logger.warning("PUBLISHING EVENT: %s", order.public_id)
         publish_order_created(order)
+        current_app.logger.warning("EVENT PUBLISHED: %s", order.public_id)
     except Exception:
         current_app.logger.exception(
             "Failed to publish order.created for %s",
