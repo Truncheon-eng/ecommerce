@@ -8,8 +8,6 @@ from flask import (
 )
 
 from . import bp
-from app.extensions import db
-from app.models import Product, CartItem
 from .service import build_cart, get_cart_count, add_product, \
         get_cart_id, remove_product, set_product
 
