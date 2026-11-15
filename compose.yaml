@@ -1,11 +1,15 @@
+x-rabbitmq-url: &rabbitmq_url "amqp://${RABBITMQ_USER}:${RABBITMQ_PASSWORD}@rabbitmq:5672/%2F"
+x-catalog-url: &catalog_url "http://catalog:8000"
+x-cart-url: &cart_url http://cart:8000
+
 services:
   # TODO: WEB service
   web:
     build: ./services/web
     environment:
       SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
-      CATALOG_URL: http://catalog:8000
-      CART_URL: http://cart:8000
+      CATALOG_URL: *catalog_url 
+      CART_URL: *cart_url
       ORDERS_URL: http://orders:8000
     ports:
       - "127.0.0.1:8080:8000"
@@ -26,7 +30,42 @@ services:
     ports:
       - "127.0.0.1:8081:8000"
 
+  # TODO: rabbitmq
+  rabbitmq:
+    image: rabbitmq:4-management
+    restart: unless-stopped
 
+    environment:
+      RABBITMQ_DEFAULT_USER: ${RABBITMQ_USER}
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD}
+
+    ports:
+      - "127.0.0.1:15672:15672"
+
+    volumes:
+      - rabbitmq_data:/var/lib/rabbitmq
+
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+
+  # TODO: order-worker consumer of RABBITMQ queue
+  orders-worker:
+    build: ./services/orders-worker
+
+    environment:
+      RABBITMQ_URL: *rabbitmq_url
+
+    depends_on:
+      rabbitmq:
+        condition: service_healthy
+
+    restart: unless-stopped
+
+  # TODO: redis
   redis:
     image: redis:7-alpine
     restart: unless-stopped
@@ -39,7 +78,7 @@ services:
     build: ./services/cart
     environment:
       REDIS_URL: redis://redis:6379
-      CATALOG_URL: http://catalog:8000
+      CATALOG_URL: *catalog_url
     ports:
       - "127.0.0.1:8082:8000"
     depends_on:
@@ -52,10 +91,17 @@ services:
     build: ./services/orders
     environment:
       DATABASE_URL: sqlite:////data/orders.db
-      CART_URL: http://cart:8000
+      CART_URL: *cart_url
+      RABBITMQ_URL: *rabbitmq_url
     volumes:
       - ./data/orders:/data
     ports:
       - "127.0.0.1:8083:8000"
     depends_on:
-      - cart
+      cart:
+        condition: service_started
+      rabbitmq:
+        condition: service_healthy
+
+volumes:
+  rabbitmq_data:

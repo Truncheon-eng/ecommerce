@@ -6,6 +6,7 @@ from sqlalchemy.exc import IntegrityError
 from .extensions import db
 from .models import Order, OrderItem
 from .clients.cart import get_cart, clear_cart
+from .events import publish_order_created
 
 
 class EmptyCart(Exception):
@@ -111,6 +112,16 @@ def create_order(cart_id: str, public_id: str) -> tuple[Order, bool]:
     except Exception:
         db.session.rollback()
         raise
+
+
+    # TODO: подумать о более правильной обработке
+    try:
+        publish_order_created(order)
+    except Exception:
+        current_app.logger.exception(
+            "Failed to publish order.created for %s",
+            order.public_id,
+        )
 
     # Заказ уже сохранён — очищаем корзину
     try:
