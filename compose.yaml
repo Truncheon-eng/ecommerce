@@ -1,0 +1,61 @@
+services:
+  # TODO: WEB service
+  web:
+    build: ./services/web
+    environment:
+      SECRET_KEY: ${SECRET_KEY:?Set SECRET_KEY in .env}
+      CATALOG_URL: http://catalog:8000
+      CART_URL: http://cart:8000
+      ORDERS_URL: http://orders:8000
+    ports:
+      - "127.0.0.1:8080:8000"
+    depends_on:
+      - catalog
+      - cart
+      - orders
+    restart: unless-stopped
+
+
+  # TODO: CATALOG  service
+  catalog:
+    build: ./services/catalog
+    environment:
+      DATABASE_URL: sqlite:////data/catalog.db
+    volumes:
+      - ./data/catalog:/data
+    ports:
+      - "127.0.0.1:8081:8000"
+
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:6379:6379"
+
+
+  # TODO: CART service
+  cart:
+    build: ./services/cart
+    environment:
+      REDIS_URL: redis://redis:6379
+      CATALOG_URL: http://catalog:8000
+    ports:
+      - "127.0.0.1:8082:8000"
+    depends_on:
+      - catalog
+      - redis
+
+
+  # TODO: ORDERS service
+  orders:
+    build: ./services/orders
+    environment:
+      DATABASE_URL: sqlite:////data/orders.db
+      CART_URL: http://cart:8000
+    volumes:
+      - ./data/orders:/data
+    ports:
+      - "127.0.0.1:8083:8000"
+    depends_on:
+      - cart
