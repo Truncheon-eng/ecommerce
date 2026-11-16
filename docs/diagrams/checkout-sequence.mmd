@@ -1,0 +1,29 @@
+sequenceDiagram
+    autonumber
+    participant B as Browser
+    participant W as Web
+    participant O as Orders
+    participant C as Cart
+    participant P as Catalog
+    participant D as orders.db
+    participant R as RabbitMQ
+    participant K as Orders Worker
+
+    B->>W: POST /orders (HTML form)
+    W->>C: GET /api/carts/{cart_id} (view / validation)
+    C-->>W: Cart JSON
+    W->>O: POST /api/orders (cart_id, public_id)
+    O->>C: GET /api/carts/{cart_id}
+    C->>P: GET /api/products/{id}
+    P-->>C: Product JSON
+    C-->>O: Cart JSON
+    O->>D: INSERT Order + OrderItem; COMMIT
+    D-->>O: Committed
+    O->>R: basic_publish(order.created)
+    R-->>K: Consume orders.audit
+    K->>R: basic_ack
+    O->>C: DELETE /api/carts/{cart_id}
+    C-->>O: 200 OK
+    O-->>W: 201 Created
+    W-->>B: 302 /orders/{public_id}
+    Note over O,R: No transactional outbox; event may be lost after COMMIT
