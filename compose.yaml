@@ -13,6 +13,11 @@ services:
       ORDERS_URL: http://orders:8000
     ports:
       - "127.0.0.1:8080:8000"
+    networks:
+      - browser-to-web
+      - web-to-catalog
+      - web-to-cart
+      - web-to-orders
     depends_on:
       - catalog
       - cart
@@ -27,8 +32,11 @@ services:
       DATABASE_URL: sqlite:////data/catalog.db
     volumes:
       - ./data/catalog:/data
-    ports:
-      - "127.0.0.1:8081:8000"
+    # ports:
+    #  - "127.0.0.1:8081:8000"
+    networks:
+      - web-to-catalog
+      - catalog-to-cart
 
   # TODO: rabbitmq
   rabbitmq:
@@ -41,6 +49,11 @@ services:
 
     ports:
       - "127.0.0.1:15672:15672"
+
+    networks:
+      - orders-to-rabbitmq
+      - rabbitmq # added in order to use port:port
+      - rabbitmq-to-worker
 
     volumes:
       - rabbitmq_data:/var/lib/rabbitmq
@@ -59,6 +72,9 @@ services:
     environment:
       RABBITMQ_URL: *rabbitmq_url
 
+    networks:
+      - rabbitmq-to-worker
+
     depends_on:
       rabbitmq:
         condition: service_healthy
@@ -69,8 +85,10 @@ services:
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    ports:
-      - "127.0.0.1:6379:6379"
+    # ports:
+    #  - "127.0.0.1:6379:6379"
+    networks:
+      - cart-to-redis 
 
 
   # TODO: CART service
@@ -79,8 +97,14 @@ services:
     environment:
       REDIS_URL: redis://redis:6379
       CATALOG_URL: *catalog_url
-    ports:
-      - "127.0.0.1:8082:8000"
+    # ports:
+    #  - "127.0.0.1:8082:8000"
+    networks:
+      - web-to-cart
+      - cart-to-redis
+      - cart-to-orders
+      - catalog-to-cart
+
     depends_on:
       - catalog
       - redis
@@ -95,8 +119,12 @@ services:
       RABBITMQ_URL: *rabbitmq_url
     volumes:
       - ./data/orders:/data
-    ports:
-      - "127.0.0.1:8083:8000"
+    # ports:
+    #  - "127.0.0.1:8083:8000"
+    networks:
+      - web-to-orders
+      - cart-to-orders
+      - orders-to-rabbitmq
     depends_on:
       cart:
         condition: service_started
@@ -105,3 +133,45 @@ services:
 
 volumes:
   rabbitmq_data:
+
+# all networks are bidirectional: there is no way to apply ingress or egress policies
+networks:
+  browser-to-web:
+    driver: bridge
+
+  web-to-catalog:
+    driver: bridge
+    internal: true
+
+  web-to-cart:
+    driver: bridge
+    internal: true
+
+  cart-to-redis:
+    driver: bridge
+    internal: true
+  
+  web-to-orders:
+    driver: bridge
+    internal: true
+
+  catalog-to-cart:
+    driver: bridge
+    internal: true
+
+  cart-to-orders:
+    driver: bridge
+    internal: true
+
+  # doing internal: false in order to connect RabbitMQ
+  orders-to-rabbitmq:
+    driver: bridge
+    internal: true
+
+  rabbitmq:
+    driver: bridge
+    internal: false
+
+  rabbitmq-to-worker:
+    driver: bridge
+    internal: true
