@@ -252,7 +252,7 @@ docker compose up -d rabbitmq
 
 **Warning в log-ах сервиса Orders-Worker**
 
-![Вывод RabbitMQ](docs/diagram/rabbitmq-manager.png)
+![Вывод RabbitMQ](docs/diagrams/rabbitmq-manager.png)
 
 **Вывод в RabbitMQ Manager**
 ## Соответствие-требованиям-коллоквиума
