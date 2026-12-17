@@ -1,0 +1,93 @@
+# headless service for statefulset
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: shop
+  name: orders-service
+  labels:
+    app: orders 
+spec:
+  ports:
+    - port: 8000 
+      targetPort: 8000
+  clusterIP: None
+  selector:
+    app: orders 
+---
+# Новый сервис для внешнего доступа через NodePort
+apiVersion: v1
+kind: Service
+metadata:
+  name: orders-nodeport
+spec:
+  type: NodePort
+  selector:
+    app: orders
+  ports:
+    - port: 80
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  namespace: shop
+  name: orders-statefulset
+  labels:
+    app: orders
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders 
+  serviceName: orders-service
+  template:
+    metadata:
+      labels:
+        app: orders 
+    spec:
+      containers:
+        - name: container-orders
+          image: orders:v1
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 8000
+          env:
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: ecommerce-secret
+                  key: rabbitmq_user
+
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ecommerce-secret
+                  key: rabbitmq_password 
+
+            - name: DATABASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: database_url_orders
+
+            - name: CART_URL 
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: cart_url 
+
+            - name: RABBITMQ_URL 
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq-statefulset-0.rabbitmq-service:5672/%2F"
+          volumeMounts:
+            - mountPath: /data
+              name: sqlite-data
+  volumeClaimTemplates:
+    - metadata:
+        name: sqlite-data 
+      spec:
+        accessModes: ["ReadWriteOncePod"] # preserving access from other pods of the same node
+        storageClassName: "ecommerce-sc"
+        resources:
+          requests:
+            storage: 512Mi # specified, just a small value

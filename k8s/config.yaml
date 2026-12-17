@@ -1,0 +1,13 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: ecommerce-config
+  namespace: shop
+data:
+  # property-like keys; each key maps to a simple value
+  catalog_url: "http://catalog-statefulset-0.catalog-service:8000"
+  cart_url: "http://cart-service:8000"
+  orders_url: "http://orders-statefulset-0.orders-service:8000"
+  database_url_catalog: "sqlite:////data/catalog.db"
+  database_url_orders: "sqlite:////data/orders.db"
+  redis_url: "redis://redis-statefulset-0.redis-service:6379"

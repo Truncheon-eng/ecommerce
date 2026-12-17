@@ -1,0 +1,11 @@
+# TODO: have to do `kubectl apply -f https://raw.githubusercontent.com/rancher/local-path-provisioner/v0.0.37/deploy/local-path-storage.yaml` before applying these .yaml file
+# we also have to add special addon to minikube: `minikube addons enable -p minikube default-storageclass`
+apiVersion: storage.k8s.io/v1 
+metadata:
+  name: ecommerce-sc
+  annotations:
+    storageclass.kubernetes.io/is-default-class: "false" # specify this sc as non default sc
+kind: StorageClass
+provisioner: rancher.io/local-path
+reclaimPolicy: Retain
+volumeBindingMode: WaitForFirstConsumer

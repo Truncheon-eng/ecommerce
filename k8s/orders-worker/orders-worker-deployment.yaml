@@ -1,0 +1,37 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: shop
+  name: orders-worker-deployment
+  labels:
+    app: orders-worker 
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: orders-worker 
+  template:
+    metadata:
+      labels:
+        app: orders-worker 
+    spec:
+      containers:
+        - name: container-orders-worker
+          image: orders-worker:v1
+          imagePullPolicy: "IfNotPresent"
+          env:
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef:
+                  name: ecommerce-secret
+                  key: rabbitmq_user
+
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: ecommerce-secret
+                  key: rabbitmq_password 
+
+            - name: RABBITMQ_URL 
+              value: "amqp://$(RABBITMQ_USER):$(RABBITMQ_PASSWORD)@rabbitmq-statefulset-0.rabbitmq-service:5672/%2F"

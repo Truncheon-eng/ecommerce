@@ -1,0 +1,59 @@
+# headless service for statefulset
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: shop
+  name: catalog-service
+  labels:
+    app: catalog
+spec:
+  ports:
+    - port: 8000 
+      targetPort: 8000
+  clusterIP: None
+  selector:
+    app: catalog
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  namespace: shop
+  name: catalog-statefulset
+  labels:
+    app: catalog
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: catalog
+  serviceName: catalog-service
+  template:
+    metadata:
+      labels:
+        app: catalog
+    spec:
+      containers:
+        - name: container-catalog
+          image: catalog:v1
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 8000
+          env:
+            - name: DATABASE_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: database_url_catalog
+          volumeMounts:
+            - mountPath: /data
+              name: sqlite-data
+  volumeClaimTemplates:
+    - metadata:
+        name: sqlite-data 
+      spec:
+        accessModes: ["ReadWriteOncePod"] # preserving access from other pods of the same node
+        storageClassName: "ecommerce-sc"
+        resources:
+          requests:
+            storage: 512Mi # specified, just a small value

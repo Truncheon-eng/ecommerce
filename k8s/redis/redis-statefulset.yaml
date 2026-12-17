@@ -1,0 +1,42 @@
+# create StatefulSet for next adding volume as replica REDIS
+# headless service for statefulset
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: shop
+  name: redis-service
+  labels:
+    app: redis 
+spec:
+  ports:
+    - port: 6379 
+      targetPort: 6379 
+  clusterIP: None
+  selector:
+    app: redis 
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  namespace: shop
+  name: redis-statefulset
+  labels:
+    app: redis 
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis 
+  serviceName: redis-service
+  template:
+    metadata:
+      labels:
+        app: redis 
+    spec:
+      containers:
+        - name: container-redis
+          image: redis:7-alpine
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 6379 

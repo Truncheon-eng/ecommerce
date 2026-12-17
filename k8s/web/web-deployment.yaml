@@ -1,0 +1,48 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: shop
+  name: web-deployment
+  labels:
+    app: web
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: web
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      containers:
+        - name: container-web 
+          image: web:v1
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 8000
+          env:
+            - name: CATALOG_URL
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: catalog_url
+              
+            - name: CART_URL 
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: cart_url 
+
+            - name: ORDERS_URL 
+              valueFrom:
+                configMapKeyRef:
+                  name: ecommerce-config
+                  key: orders_url 
+
+            - name: SECRET_KEY 
+              valueFrom:
+                secretKeyRef:
+                  name: ecommerce-secret
+                  key: secret_key 

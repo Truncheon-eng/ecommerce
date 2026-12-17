@@ -3,3 +3,5 @@ rabbitmq_data/*
 __pycache__/
 pyrightconfig.json
 .env
+launch.sh
+k8s/secret.yaml

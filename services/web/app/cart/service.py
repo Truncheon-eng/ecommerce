@@ -37,7 +37,7 @@ def _request(method: str, path: str, **kwargs):
         ) from exc
 
     if response.status_code >= 500:
-        raise CartServiceUnavailable(f"Cart-service вернул {response.status_code}")
+        raise CartServiceUnavailable(f"Cart-service вернул {response.status_code}: \"{response.json()["error"]}\"")
 
     return response
 

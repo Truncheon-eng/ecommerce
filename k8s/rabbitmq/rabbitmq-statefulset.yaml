@@ -1,0 +1,88 @@
+# headless service for statefulset
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: shop
+  name: rabbitmq-service
+  labels:
+    app: rabbitmq
+spec:
+  ports:
+    - port: 5672 
+      targetPort: 5672 
+      name: amqp
+    - port: 15672 
+      targetPort: 15672 
+      name: http
+  clusterIP: None
+  selector:
+    app: rabbitmq
+---
+# Новый сервис для внешнего доступа через NodePort
+apiVersion: v1
+kind: Service
+metadata:
+  name: rabbitmq-nodeport-service
+spec:
+  type: NodePort
+  selector:
+    app: rabbitmq 
+  ports:
+    - port: 5672 
+      targetPort: 5672 
+      name: amqp
+    - port: 15672 
+      targetPort: 15672 
+      name: http
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  namespace: shop
+  name: rabbitmq-statefulset
+  labels:
+    app: rabbitmq 
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: rabbitmq 
+  serviceName: "rabbitmq-service"
+  template:
+    metadata:
+      labels:
+        app: rabbitmq 
+    spec:
+      containers:
+        - name: container-rabbitmq
+          image: rabbitmq:4-management
+          imagePullPolicy: "IfNotPresent"
+          ports:
+            - containerPort: 5672 
+            - containerPort: 15672 
+          env:
+            - name: RABBITMQ_DEFAULT_USER
+              valueFrom:
+                secretKeyRef:
+                  key: rabbitmq_user
+                  name: ecommerce-secret
+
+            - name: RABBITMQ_DEFAULT_PASS
+              valueFrom:
+                secretKeyRef:
+                  key: rabbitmq_password
+                  name: ecommerce-secret
+
+          volumeMounts:
+            - mountPath: /var/lib/rabbitmq
+              name: rabbitmq-data
+  volumeClaimTemplates:
+    - metadata:
+        name: rabbitmq-data
+      spec:
+        accessModes: ["ReadWriteOncePod"] # preserving access from other pods of the same node
+        storageClassName: "ecommerce-sc"
+        resources:
+          requests:
+            storage: 512Mi # specified, just a small value
