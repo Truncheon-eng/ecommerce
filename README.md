@@ -1,317 +1,163 @@
-# E-commerce - учебный интернет-магазин на микросервисах
+Данная ветка репозитория содержит описание и демонстрацию проделанных этапов в рамках второй части курса "Безопасность высоконагруженных приложений".
 
-> Проект по дисциплине «Безопасность высоконагруженных систем». Цель - продемонстрировать разделение веб-приложения на независимо запускаемые компоненты, работу с БД и **Redis**, синхронные HTTP-запросы и обмен событиями через **RabbitMQ**.
->
-> **Статус документа:** шаблон для промежуточной защиты. Описана реализация по ветке [`microservices`](https://github.com/Truncheon-eng/ecommerce/tree/microservices).
-## Содержание
-
-- [Назначение и возможности](#назначение-и-возможности)
-- [Архитектура](#архитектура)
-- [Состав компонентов](#состав-компонентов)
-- [Быстрый запуск](#быстрый-запуск)
-- [Основные API](#основные-api)
-- [Сценарий оформления заказа](#сценарий-оформления-заказа)
-- [Демонстрация RabbitMQ](#демонстрация-rabbitmq)
-- [Соответствие требованиям коллоквиума](#соответствие-требованиям-коллоквиума)
-- [Примеры работы и скриншоты](#примеры-работы-и-скриншоты)
-- [Безопасность, ограничения и планы](#безопасность-ограничения-и-планы)
-- [Материалы](#материалы) 
-
-## Назначение-и-возможности
-
-Веб-приложение позволяет:
-
-- просматривать товары и категории
-- добавлять товары в корзину
-- изменять количество товаров
-- оформлять заказы
-
-Функциональность, изначально объединённая в одном монолитном приложении, выделена в несколько сервисов:
-
-- `cart`
-- `catalog`
-- `orders`
-- `orders-worker`
-- `web`
-
-Особенности архитектуры:
-
-- самостоятельные Flask-приложения с Gunicorn для `web`, `catalog`, `cart` и `orders`;
-- синхронное взаимодействие между сервисами по **HTTP** с передачей **JSON**;
-- использование sqlite базы данных
-- использование Redis для хранения содержимого корзины;
-- RabbitMQ и отдельный Python-worker для обработки события;
-- сборка и запуск всей инфраструктуры с использование Docker Compose.
-
-## Архитектура
-
-![Схема взаимодействия микросервисов 1](docs/diagrams/architecture-design-1.png)
-
-**Архитектура микросервисов и сценарий с оформлением заказов**
-
-![Схема взаимодействия микросервисов 2](docs/diagrams/architecture-design-2.png)
-
-**Видоизмененная схема архитектуры и последовательность оформления заказов с отображением запросов**
-### Основные связи
-
-| Откуда   | Куда          | Механизм          | Назначение                                           |
-| -------- | ------------- | ----------------- | ---------------------------------------------------- |
-| Браузер  | Web           | HTTP              | HTML-страницы, формы, **cookie** с **Flask**-сессией |
-| Web      | Catalog       | HTTP/JSON         | Информация о товарах и категориях                    |
-| Web      | Cart          | HTTP/JSON         | Просмотр и изменение корзины                         |
-| Web      | Orders        | HTTP/JSON         | Создание заказа и получение результата               |
-| Cart     | Catalog       | HTTP/JSON         | Получение Product DTO, цены, остатка                 |
-| Cart     | Redis         | Redis             | Хранение `product_id -> quantity` по `cart_id`       |
-| Orders   | Cart          | HTTP/JSON         | Чтение корзины и её очистка                          |
-| Orders   | orders.db     | SQLAlchemy/SQLite | Сохранение и чтение заказов                          |
-| Catalog  | catalog.db    | SQLAlchemy/SQLite | Чтение товара и категорий                            |
-| Orders   | RabbitMQ      | Очереди           | Публикация через очередь `order.created`             |
-| RabbitMQ | Orders Worker | Очереди           | Доставка события, `basic_ack()`                      |
-
-### Хранение данных
-
-- **Catalog:** таблицы `products` и `categories`, отношение `Category 1:N Product`.
-- **Orders:** таблицы `orders` и `order_items`, отношение `Order 1:N OrderItem`.
-- **Cart:** **Redis hash object**  `cart:<cart_id>` с парами `<product_id>: <quantity>` и **TTL**.
-- **Web:** не использует собственную БД; хранит идентификатор корзины и идентификатор ожидаемого заказа в подписанной **Flask**-сессии .
-
-## Состав-компонентов
-
-| Компонент | Стек / назначение | Доступ с хоста в текущем Compose |
-|---|---|---|
-| `web` | Flask, Jinja2, Flask-WTF, Gunicorn | `http://127.0.0.1:8080` |
-| `catalog` | Flask, SQLAlchemy, SQLite, Gunicorn | `http://127.0.0.1:8081` |
-| `cart` | Flask, Redis client, HTTP-клиент каталога, Gunicorn | `http://127.0.0.1:8082` |
-| `orders` | Flask, SQLAlchemy, HTTP-клиент корзины, Pika, Gunicorn | `http://127.0.0.1:8083` |
-| `orders-worker` | Python, Pika, обработка `order.created` | Внешний HTTP-порт не используется |
-| `redis` | Redis 7 | `127.0.0.1:6379` |
-| `rabbitmq` | RabbitMQ 4 + management UI | `http://127.0.0.1:15672` |
-
-Все опубликованные в репозитории порты привязаны к `127.0.0.1`. Внутри сети сервисы обращаются друг к другу по доменным именам:
-
-- `catalog:8000`,
-- `cart:8000`,
-- `orders:8000`,
-- `rabbitmq:5672`
-### Структура репозитория
-
-```text
-.
-├── compose.yaml
-├── services/
-│   ├── web/             # HTML, Jinja2, формы и HTTP-клиенты
-│   ├── catalog/         # Product, Category, catalog.db
-│   ├── cart/            # Корзина в Redis, HTTP-клиент Catalog
-│   ├── orders/          # Order, OrderItem, orders.db, RabbitMQ producer
-│   └── orders-worker/   # Отдельный consumer событий
-├── data/                # Данные SQLite (игнорируются Git)
-└── docs/                # Диаграммы, примеры и материалы защиты
-```
-
-
+Перед описанием реализованной части хотелось бы упомянуть пару важных моментов:
+- данный проект разворачивался локально с использованием `minikube` (при использовании, например `kind` придется отдельно писать манифест с объектам типа cluster и т.д.)  и соотв. driver-а docker, в рамках которого одна node-а кластера была представлена в виде docker container-а; подробная команда с развертыванием кластера:
 ```shell
-.
-├── compose.yaml        # yaml-файл для развертывания преиложения
-├── data                # Данные SQLite (игнорируются Git)
-└── services
-    ├── cart            # Корзина в Redis, HTTP-клиент Catalog
-    ├── catalog         # Product, Category, catalog.db
-    ├── orders          # Order, OrderItem, orders.db, RabbitMQ
-    ├── orders-worker   # Отдельный consumer событий
-    └── web             # HTML, Jinja2, формы и HTTP-клиенты
+minikube start --driver=docker --cni=calico --cpus=4 --memory=4096
 ```
-## Быстрый-запуск
-
-### Требования
-
-- **Docker Engine**;
-- плагин **Docker Compose** (`docker compose`);
-- доступ к Docker Hub для скачивания образов.
-
-### 1. Подготовка переменных окружения
-
-```bash
-git clone -b microservices https://github.com/Truncheon-eng/ecommerce.git
-cd ecommerce
-cp .env.example .env   # если добавлен файл .env.example из комплекта документации
-```
-
-Необходимо заменить  все значения `REPLACE_WITH_...` в `.env` на секреты.
-
-Для генерации `SECRET_KEY` можно использовать:
-```bash
-python3 -c 'import secrets; print(secrets.token_hex(32))'
-```
-
-### 2. Сборка и запуск
-
-```bash
-mkdir -p data/catalog data/orders
-docker compose up -d --build
-docker compose ps -a
-```
-
-При текущем запуске контейнеры `catalog` и `orders` выполняют `flask --app wsgi:app init-db` до инициализации **Gunicorn**. 
-На данном этапе каталог заполняется тестовыми товарами из `seed.py`.
-
-> Важно: **RabbitMQ** использует docker compose `healthcheck`.
-
-### 3. Проверка доступности
-
-```bash
-curl -i http://127.0.0.1:8080/health
-curl -i http://127.0.0.1:8081/api/health
-curl -i http://127.0.0.1:8082/api/health
-curl -i http://127.0.0.1:8083/api/health
-```
-
-Внутренние Blueprint модули для **Catalog**, **Cart** и **Orders** имеют префикс `/api`, поэтому их **health endpoint**-ы отличаются от **endpoint**-а Web.
-
-Для открытия приложения необходимо перейти по ссылке:**http://127.0.0.1:8080**. 
-Для открытия панели RabbitMQ Management необходимо перейти по ссылке: **http://127.0.0.1:15672** (учётные данные из `.env`).
-
-### 4. Логи и остановка
-
-```bash
-docker compose logs -f web catalog cart orders orders-worker rabbitmq
-docker compose down
-```
-
-## Основные-API
-
-### Web (HTML)
-
-| Метод | Путь                      | Сценарий                                            |
-| ----- | ------------------------- | --------------------------------------------------- |
-| GET   | `/products`               | Каталог                                             |
-| GET   | `/products/<id>`          | Карточка товара                                     |
-| GET   | `/cart`                   | Корзина                                             |
-| POST  | `/cart/items`             | Добавление/изменение количества товаров через форму |
-| POST  | `/cart/items/<id>/remove` | Удаление товара                                     |
-| GET   | `/orders/new`             | Форма оформления                                    |
-| POST  | `/orders`                 | Оформление заказа                                   |
-| GET   | `/orders/<public_id>`     | Просмотр созданного заказа                          |
-
-### Внутренние API
-
-| Сервис  | Метод  | Путь                                      | Результат                    |
-| ------- | ------ | ----------------------------------------- | ---------------------------- |
-| Catalog | GET    | `/api/products`                           | JSON со списком товаров      |
-| Catalog | GET    | `/api/products/<id>`                      | JSON товара                  |
-| Catalog | GET    | `/api/categories`                         | JSON категорий               |
-| Cart    | GET    | `/api/carts/<cart_id>`                    | Содержимое корзины           |
-| Cart    | GET    | `/api/carts/<cart_id>/count`              | Количество товаров           |
-| Cart    | POST   | `/api/carts/<cart_id>/items`              | Добавление товара            |
-| Cart    | PUT    | `/api/carts/<cart_id>/items/<product_id>` | Установка количества товаров |
-| Cart    | DELETE | `/api/carts/<cart_id>/items/<product_id>` | Удаление позиции             |
-| Cart    | DELETE | `/api/carts/<cart_id>`                    | Очистка корзины              |
-| Orders  | POST   | `/api/orders`                             | Создание заказа              |
-| Orders  | GET    | `/api/orders/<public_id>`                 | Получение Сведений о заказе  |
-
-## Сценарий-оформления-заказа
-
-![Последовательность HTTP-запросов и события RabbitMQ](docs/diagrams/checkout-sequence.png)
-
-[Открыть векторную версию (SVG)](docs/diagrams/checkout-sequence.svg) - [Исходник Mermaid](docs/diagrams/checkout-sequence.mmd)
-
-1. Пользователь отправляет форму `POST /orders` в сервис **Web**, сервис **Web** проверяет поля.
-2. Сервис **Web** вызывает `POST /api/orders`, передавая `cart_id` и `public_id`.
-3. Сервис **Orders** запрашивает содержимое корзины в сервисе **Cart**. Сервис **Cart** дополнительно получает сведения о товарах из сервиса **Catalog**.
-4. Сервис **Orders** создаёт `Order` и `OrderItem` и выполняет `db.session.commit()` в `orders.db`.
-5. После успешного **commit**-а сервис **Orders** пытается опубликовать событие `order.created` в **RabbitMQ**.
-6. Сервис **Orders** пытается очистить корзину через Cart API, затем сервис **Web** показывает страницу созданного заказа.
-7. Сервис **Orders Worker** асинхронно читает событие `orders.audit`, выводит его в лог и подтверждает получение сообщения.
-
-## Демонстрация-RabbitMQ
-В случае, если ни один сервис не запущен можно использовать следующую команду:
+- отдельно для выполнения задания, связанного с TLS, генерировать сертификаты необходимо вручную (используемые сертификаты в окружение отображены в репозитории не будут):
 ```shell
-docker compose up -d --build
-```
+openssl req -x509 -newkey rsa:2048 -nodes \
+	-keyout ecommerce.key -out ecommerce.crt \ 
+	-days 365 -subj "/CN=ecommerce.local" \
+	-addext "subjectAltName=DNS:ecommerce.local"
 
-Если на данный момент все сервисы запущены, то и необходимо перезагрузить **RabbitMQ Manager** можно воспользоваться:
+cat ecommerce.crt ecommerce.key > ecommerce.pem # дальнейшее использование в HAProxy
+sudo chmod 600 ecommerce.pem # так как приватный ключ
+```
+- для создание в рамках control-plane\/data node-ы своего собственного хранилища необходимо:
 ```shell
-docker compose up -d rabbitmq
+minikube mount --uid=<uid-haproxy-user> --gid=<gid-haproxy-group> -p minikube <host-directory>:<node-directory>
+```
+- в рамках многих из манифестов используется пара: `ImagePullPolicy: "IfNotPresent"`; большинство из образов (в частности образа для сервисов) - локальные, в удаленных репозиториях их не найти, поэтому предварительно для каждого сервиса необходимо выполнить следующую последовательность действий:
+```shell
+docker build -t <image-name>:<image-tag> <path-to-dockerfile>
+
+minikube image load <image-name>:<image-tag> -p <minikube-profile>
+```
+- для проверки работоспособности данного проекта в `minikube` необходимо реализовать отдельный port-forwarding:
+```shell
+minikube service haproxy-nodeport -n shop --url
+```
+## Этап 6
+В рамках данного этапа необходимо было выполнить следующие три пункта:
+- настроить несколько pod-ов (в данном случае в `k8s/web/web-deployment.yaml` кол-во подов было равно 3);
+- настроить HA-proxy для балансировки запросов между pod-ми;
+- настроить приложение для выполнения нагрузочного тестирования;
+
+Пройдемся по каждому из пунктов.
+
+
+### Пункт 1
+В изначальной реализации микросервис `web` был представлен лишь в одном экземпляре.
+
+Для возможности дальнейшей балансировки был выбран подход с описанием объекта типа `Deployment` , расположенного по следующей [ссылке](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/web/web-deployment.yaml).
+
+Что хотелось бы отметить в рамках части конфигурации `k8s/web/web-deployment.yaml`:
+- [наличие](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/web/web-deployment.yaml#L78) `livenessProbe` для проверки в рамках `k8s` доступности контейнера;
+- [ограничение](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/web/web-deployment.yaml#L23) по запрашиваемым ресурсам;
+- [использование](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/web/web-deployment.yaml#L85) подхода [Service mesh Sidecar-on-Sidecar](https://blog.kellybrazil.com/2020/01/29/microservice-security-design-patterns-for-kubernetes-part-5/) для реализации следующего пункта, связанного с настройкой WAF (modsecurity);
+
+Отдельно для сервиса `web` был создан [headless-сервис](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/web/web-headless-service.yaml). Создание headless-сервиса было обусловлено тем, что в HAProxy можно реализовывать подход, в рамках которого информация о сервере для балансировки берётся из получаемых ресурсных записей типа A (подробнее [тут](https://www.haproxy.com/documentation/haproxy-configuration-tutorials/proxying-essentials/dns-resolution/#dns-service-discovery)).
+
+Перейдем к следующему пункту.
+### Пункт 2
+Вместо написания Ingress-манифеста (что оставляется для дальнейшей реализации) было принято решение создать отдельный [Deployment](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/haproxy/haproxy-deployment.yaml) для балансировщика.
+
+Основные моменты:
+- кол-во реплик: 1 (странно если было бы несколько балансировщиков);
+- отдельно для `haproxy-deployment` был написан манифест с объектом Service типа `NodePort` (именно для него и проделывается portforwarding в самом начале данного README\.md);
+- для `haproxy` были созданы статические [PVC](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/haproxy/haproxy-pvc.yaml) и [PV](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/haproxy/haproxy-pv.yaml) объекты, которые монтируют внутрь контейнера сертификаты (описано в начале README.md);
+- в рамках `blocklist.lst` и `haproxy.cfg` может храниться устаревшая информация, для получения актуальной информации о haproxy необходимо обращаться к [ConfigMap-у](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/config.yaml);
+
+Касательно `haproxy.cfg`:
+- [информацию](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/config.yaml#L32) о DNS-сервере HAProxy получает из `/etc/resolv.conf`;
+- [используется](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/config.yaml#L36) только одно соединение - TLS на порту 8443 (для дальнейшей реализации остается возможность redirect-а на https схему посредством inline ACL);
+- [дальнейшее](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/config.yaml#L46) ограничение на `http_req_rate` реализовано именно в рамках HAProxy посредством sticky tables (подробнее [тут](https://www.haproxy.com/blog/four-examples-of-haproxy-rate-limiting));
+- [используются](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/config.yaml#L48) такие заголовки для reverse-proxy, как `Host`, `X-Forwarded-For`, `X-Forwarded-Proto` - для генерации нормальных ссылок путем использования `url_for` (в рамках реализации сервиса web обязательно было [использование](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/services/web/app/__init__.py#L12) middleware-и под названием ProxyFix);
+
+### Пункт 3
+В качестве приложения для нагрузочного тестирования был выбран `fortio`.
+
+Описание deployment-а fortio содержится [тут](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/fortio/fortio-deployment.yaml).
+
+Для проведения нагрузочного тестирования нужно предварительно убрать ratelimiting, описанный в `haproxy.conf`, а точнее в `config.yaml`.
+
+Для проведения тестирования необходимо применить манифест `fortio.yaml` и использовать следующую команду:
+```shell
+kubectl exec deploy/fortio -c fortio -- \ 
+	fortio load -https-insecure \ 
+		-qps 500 \ 
+		-t 1m \ 
+		-c 50 
+		https://haproxy-nodeport:8443/health
 ```
 
-Для демонстрации необходимо сделать заказ:
+В конечном итоге получаем первую часть:
+![Первая часть выведенного лога fortio](docs/screenshots/01-fortio-1.png)
 
-- поместить необходимые товары в корзину
-- заполнить форму и отправить её
+и вторую часть:
+![Вторая часть выведенного лога fortio](docs/screenshots/02-fortio-2.png)
 
-![Результат оформлений заказа |413](docs/diagrams/order-approval.png)
+В конечном итоге получаем среднее значение ответа на запрос равным **164,633ms**.
 
-**Результат оформления заказа**
+## Этап 7
+В рамках данного этапа необходимо было выполнить следующие пункты:
+- реализован RBAC;
+- добавлен ACL (имеется возможность блокировки на основе IP-адресов);
+- обработка трафика с помощью TLS;
 
-Далее в сервисе **Orders** можно получить предупреждение о том, что было создано событие в рамках **RabbitMQ**.
+### Пункт 1
+В рамках данной реализации используются только две роли:
+- `user` - выдается обычному пользователю при регистрации;
+- `admin` - возможно получить только создав соотв. запись в PostgeSQL БД; возможно получение доступа к админ панели при успешном входе (в рамках данной реализации admin-панель доступна из вне, хотя в production такого делать нельзя - лучше даже отдельно либо на WAF-ах, либо через ACL балансировщика блокировать доступ из вне);
 
-![Предупреждения в логах |591](docs/diagrams/orders-logs.png)
+Важные компоненты RBAC доступа:
+- [директория](https://github.com/Truncheon-eng/ecommerce/tree/microservices-k8s/services/web/app/auth) с реализованным blueprint-ом `auth`;
+- [декоратор](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/services/web/app/auth/decorators.py) с реализованной логикой проверки роли;
 
-**Warning в log-ах сервиса Orders**
+### Пункт 2
+[ACL](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/config.yaml#L43) в HAProxy был добавлен с использованием одноименного параметра в конфигурации HAProxy под названием ACL:
+```
+acl ip_blocklist src -n -f /usr/local/etc/haproxy/blocklist.lst # specified special -n in case of domains in "blocklist.lst"
+```
 
-![Результат оформлений заказа |591](docs/diagrams/orders-worker-logs.png)
+Для проверки необходимо:
+- `minikube ip -p minikube` - чтобы получить IP-адреса node-ы (или через логи в stdout);
+- изменить содержимое `blocklist.lst` в рамках [ConfigMap-а](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/config.yaml#L60);
 
-**Warning в log-ах сервиса Orders-Worker**
+Обязательно после изменения необходимо:
+```shell
+kubectl apply -f ./k8s/config.yaml
+kubectl rollout restart deployments/haproxy-deployment
+```
 
-![Вывод RabbitMQ](docs/diagrams/rabbitmq-manager.png)
+После получаем:
+![403 Forbidden в результате работы ACL](docs/screenshots/03-blocklist-3.png)
 
-**Вывод в RabbitMQ Manager**
-## Соответствие-требованиям-коллоквиума
+### Пункт 3
+Последовательность действий для генерации SSL-сертификата была описана в самом начале.
 
-| Этап | Требование                                        | Состояние по ветке `microservices`                                                                    | Что показать / доделать                                                            |
-| ---- | ------------------------------------------------- | ----------------------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------- |
-| 1    | Выбор и описание проекта                          | Описывается этим README                                                                               | Назначение, главные функции, архитектура                                           |
-| 2    | Запускаемые front/back, Compose, БД, кэш, брокер  | Конфигурация компонентов присутствует                                                                 | `docker compose up`, `ps`, страницы Web, API health                                |
-| 2    | Hello-world / ответ-заглушка                      | Реализованы health endpoints, возвращающие `status: ok`                                               | Показать ответы или добавить буквальный Hello World при строгом требовании         |
-| 3    | SQL: INSERT, DELETE, SELECT, UPDATE               | Реализованы SELECT и INSERT; полный набор CRUD в API не подтверждён                                   | Показать требуемые операции отдельно                                               |
-| 3    | SQL-файл создания схемы БД                        | В коде есть `db.create_all()`, SQL-файл не обнаружен                                                  | Добавить `docs/sql/*.sql`                                                          |
-| 3    | Кэш/Redis: чтение и запись                        | Redis используется для корзин; это скорее оперативное хранилище, а не классический read-through cache | Продемонстрировать `HGETALL`, `HSET`, TTL; при необходимости отдельное кэширование |
-| 3    | Брокер: публикация и потребление                  | Producer и consumer реализованы                                                                       | Реальные скриншоты очереди и логи события                                          |
-| 4    | Сегментация сетей + firewall + allow/deny         | Не подтверждены в текущем Compose                                                                     | Выделить сети, настроить правила и показать позитивный/негативный тест             |
-| 5    | HA для БД, брокера, backup/restore, MTBF/MTTR/SLO | Не реализованы как отказоустойчивые кластеры                                                          | Подготовить отдельный стенд/сценарий к итоговой защите                             |
+Сам сертификат в HAProxy Deployment монтируется с использованием двух объектов [PVC](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/haproxy/haproxy-pvc.yaml) и [PV](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/haproxy/haproxy-pv.yaml) .
 
-## Примеры-работы-и-скриншоты
+Так как сертификат самоподписанный, а корневой сертификат не был помещен в список корневых сертификатов, получаем различные сообщения и в браузере, и при использовании fortio.
 
-| ID      | Сценарий                              | Подтверждение                            | Скриншоты / логи                                                                                                                                                                       | Статус           |
-| ------- | ------------------------------------- | ---------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| DEMO-01 | Запуск Compose и доступность сервисов | `docker compose ps`, HTTP health         | [docs/screenshots/demo01-health-checks-1.png](docs/screenshots/demo01-health-checks-1.png), [docs/screenshots/demo01-health-checks-2.png](docs/screenshots/demo01-health-checks-2.png) | ☐ добавлен       |
-| DEMO-02 | Просмотр каталога                     | Web `/products`, Catalog `/api/products` | [docs/screenshots/demo02-products.png](docs/screenshots/demo02-products.png), [docs/screenshots/demo02-api-products.png](docs/screenshots/demo02-api-products.png)                     | ☐ добавлен       |
-| DEMO-03 | Добавление и изменение корзины        | HTML, Redis `HGETALL`                    | [docs/screenshots/demo03-api-carts.png](docs/screenshots/demo03-api-carts.png)                                                                                                         | ☐ добавлен       |
-| DEMO-04 | Оформление заказа                     | Страница заказа, Orders DB               | [docs/screenshots/demo04-orders.png](docs/screenshots/demo04-orders.png), [docs/screenshots/demo04-order_items.png](docs/screenshots/demo04-order_items.png)                           | ☐ добавлен       |
-| DEMO-05 | RabbitMQ `order.created`              | Management UI, logs worker               | [docs/diagrams/orders-logs.png](docs/diagrams/orders-logs.png), [docs/diagrams/rabbitmq_manager.png](docs/diagrams/rabbitmq_manager.png)                                               | ☐ добавлен       |
-| DEMO-06 | Сетевые разрешения/запреты            | Конфигурация правил, тесты               | -                                                                                                                                                                                      | ☐ не реализовано |
-| DEMO-07 | Резервное копирование/восстановление  | Backup + restore + проверка              | -                                                                                                                                                                                      | ☐ не реализовано |
+## Этап 8
+В рамках данного этапа необходимо было настроить WAF.
 
-## Безопасность-ограничения-и-планы
+В качестве основного набора был выбран CRS предоставляемый в рамках следующего образа: `owasp/modsecurity-crs:nginx`.
 
-### Что ещё требуется проверить или реализовать
+В качестве теоретической базы для освоения CRS можно использовать:
+- [Anomaly scoring](https://coreruleset.org/docs/2-how-crs-works/2-1-anomaly_scoring/) важное, что необходимо подчерпнуть:
+	- наличие разделения на inbound и outbound score threshold (то есть анализ происходит как запросов, так и ответов);
+	- наличие нескольких severity level (**critical**, **error**, **warning**, **notice**), для каждого из которых можно выставить "добавляемый" score при срабатывании правила;
+	- использование подхода early blocking (в рамках которого блокировка может произойти на этапе обработки заголовков запросов);
+- [Paranoia levels](https://coreruleset.org/docs/2-how-crs-works/2-2-paranoia_levels/) важно:
+	- обычно, чем больше уровень паранои, тем больше ложных срабатываний;
+	- в качестве процедуры проверки правил можно использовать следующий [подход](https://coreruleset.org/docs/2-how-crs-works/2-2-paranoia_levels/#moving-to-a-higher-paranoia-level) смысл, которого заключается в наличии двух категорий правил: 1 категория содержит в себе правила, которые находятся на нижнем уровне паранои (например PL равно 1), причем эти правила используются при подсчете скоринга; 2 категория - содержит в себе, правила, которые находятся уровнем выше (например PL равен 2), где правила не используется при подсчете скоринга. Смысл заключается в том, чтобы убрать (tune) ложные срабатывания и затем увеличить blocking PL на 1;
 
-Исправления, которые необходимо реализовать:
+Важно отметить, что в рамках реализованного в HAProxy healthcheck-а было добавлено несколько дополнительных вещей (в противном случае были сработки modsecurity):
+- обязательное добавление заголовка Host;
+- обязательное добавление заголовка User-Agent;
+- добавление заголовка Accept с указанием произвольного MIME-типа;
 
-- [ ] Исправить формирование URL в `services/web/app/catalog/routes.py`: сейчас к `base_url` добавляется `/`, хотя передаваемый путь уже начинается с `/` (получается `//api/...`; возможны сценарии эксплуатации **LFI**).
-- [ ] Обработать `CartServiceUnavailable` и `OrdersUnavailable` в Web, чтобы непредвиденная недоступность зависимостей не приводила к необработанному HTTP 500.
+Подробнее о данном правиле [здесь](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/config.yaml#L56).
 
-Лист проверки:
+Перейдем к демонстрации работы WAF.
 
-- [ ] Секреты не попадают в Git; для теста используется `.env`, а не production-учётные данные.
-- [ ] Доступ к внутренним API ограничен: сейчас нет полноценной service-to-service авторизации.
-- [ ] Разделены Docker-сети, задокументированы allow/deny правила и их проверка.
-- [ ] Добавлены SQL-схемы и продемонстрированы все операции CRUD, требуемые заданием.
-- [ ] Проверены повторные HTTP-запросы, дубли сообщений и ошибки сервиса.
-- [ ] Реализованы резервное копирование и восстановление БД.
-- [ ] Подготовлен отдельный стенд для HA БД и RabbitMQ, если он необходим к финальному этапу.
-
-**Ограничения MVP:**
-
-- SQLite без репликации
-- один RabbitMQ node
-- отсутствие резервирования **stock**
-- сообщение `order.created` может потеряться между SQL commit и AMQP publish
-- возможны повторы доставки сообщений
-
-## Материалы
-
-- [Исходный код: ветка microservices](https://github.com/Truncheon-eng/ecommerce/tree/microservices)
-- [Исходный код: ветка main](https://github.com/Truncheon-eng/ecommerce/tree/main) 
-- [Диаграммы и их векторные версии](docs/diagrams/)
-
----
+- SQL инъекция:
+![Блокировка SQL инъекции](docs/screenshots/04-sqli-4.png)
+- LFI обход:
+![Блокировка LFI](docs/screenshots/05-lfi-5.png)
+- XSS инъекция:
+![Блокировка XSS](docs/screenshots/06-xss-6.png)

@@ -35,15 +35,15 @@ data:
     frontend ecommerce-frontend
         bind :8443 ssl crt /etc/haproxy/certs/ecommerce.pem
 
-        stick-table type ip size 100k expire 1m store http_req_rate(1m)
-        http-request track-sc0 src
-        http-request set-var(txn.req_rate) sc_http_req_rate(0)
-        log-format "src=%ci rate=%[var(txn.req_rate)] status=%ST backend=%b/%s request=%r"
+        # stick-table type ip size 100k expire 1m store http_req_rate(1m)
+        # http-request track-sc0 src
+        # http-request set-var(txn.req_rate) sc_http_req_rate(0)
+        # log-format "src=%ci rate=%[var(txn.req_rate)] status=%ST backend=%b/%s request=%r"
 
         acl ip_blocklist src -n -f /usr/local/etc/haproxy/blocklist.lst # specified special -n in case of domains in "blocklist.lst"
         http-request deny if ip_blocklist
 
-        http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 } # sliding window approach
+        # http-request deny deny_status 429 if { sc_http_req_rate(0) gt 100 } # sliding window approach
 
         http-request set-header X-Forwarded-Proto https if { ssl_fc }
         default_backend ecommerce-backend
