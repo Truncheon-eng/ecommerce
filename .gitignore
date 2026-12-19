@@ -5,3 +5,4 @@ pyrightconfig.json
 .env
 launch.sh
 k8s/secret.yaml
+certs/*

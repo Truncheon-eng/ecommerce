@@ -1,0 +1,53 @@
+{% extends "base.html" %}
+
+{% block title %}Список пользователей — NOVA{% endblock %}
+
+{% block extra_css %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/admin.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="admin-page" aria-labelledby="admin-title">
+  <div class="admin-shell">
+    <div class="admin-page__header">
+      <div>
+        <h1 id="admin-title">Список пользователей</h1>
+        <p>Пользователей: {{ users|length }}</p>
+      </div>
+      <a class="admin-back" href="{{ url_for('catalog.list_products') }}">В каталог</a>
+    </div>
+
+    <div class="admin-table-card">
+      <div class="admin-table-scroll" role="region" aria-label="Список пользователей" tabindex="0">
+        <table class="admin-table">
+          <thead>
+            <tr>
+              <th scope="col">ID</th>
+              <th scope="col">Имя пользователя</th>
+              <th scope="col">Роль</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for user in users %}
+              <tr>
+                <td class="admin-id">{{ user.id }}</td>
+                <td>{{ user.username }}</td>
+                <td>
+                  <span class="admin-role {% if user.role.value == 'admin' %}admin-role--admin{% endif %}">
+                    {{ user.role.value }}
+                  </span>
+                </td>
+              </tr>
+            {% else %}
+              <tr>
+                <td colspan="3" class="admin-empty">Пользователей пока нет.</td>
+              </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</section>
+{% endblock %}

@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% from "auth/_styled_fields.html" import auth_field %}
+
+{% block title %}Вход — NOVA{% endblock %}
+
+{% block extra_css %}
+  {{ super() }}
+  <link rel="stylesheet" href="{{ url_for('static', filename='css/auth.css') }}">
+{% endblock %}
+
+{% block content %}
+<section class="auth-page" aria-labelledby="auth-heading">
+  <div class="auth-card">
+    <h1 class="auth-heading" id="auth-heading">Вход</h1>
+
+    {% if error %}
+      <div class="auth-alert" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <form class="auth-form" method="post" action="{{ url_for('auth.login') }}">
+      {{ form.hidden_tag() }}
+      {{ auth_field(form.username, "Имя пользователя", "username") }}
+      {{ auth_field(form.password, "Пароль", "current-password") }}
+      <button class="auth-submit" type="submit">Войти</button>
+    </form>
+
+    <p class="auth-alternative">
+      Нет аккаунта?
+      <a class="auth-link" href="{{ url_for('auth.register') }}">Зарегистрироваться</a>
+    </p>
+  </div>
+</section>
+{% endblock %}

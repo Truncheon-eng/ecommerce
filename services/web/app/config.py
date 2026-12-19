@@ -1,6 +1,6 @@
 import os
-from datetime import timedelta 
-
+from datetime import timedelta
+from sqlalchemy.engine import URL
 
 class Config:
    # TODO: при необходимости добавить MAX_CONTENT_LENGTH,
@@ -23,3 +23,12 @@ class Config:
        "ORDERS_URL",
        "http://127.0.0.1:8083"
    )
+
+   SQLALCHEMY_DATABASE_URI = URL.create(
+        drivername="postgresql+psycopg",
+        username=os.environ["DB_USER"],
+        password=os.environ["DB_PASSWORD"],
+        host=os.environ["DB_HOST"],
+        port=int(os.environ["DB_PORT"]),
+        database=os.environ["DB_NAME"],
+    )

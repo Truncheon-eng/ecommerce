@@ -1,0 +1,13 @@
+{% if current_user.is_authenticated %}
+    <span>{{ current_user.username }}</span>
+    {% if current_user.role.value == "admin" %}
+        <a href="{{ url_for('auth.admin_check') }}">Admin</a>
+    {% endif %}
+    <form method="post" action="{{ url_for('auth.logout') }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <button type="submit">Выйти</button>
+    </form>
+{% else %}
+    <a href="{{ url_for('auth.login') }}">Войти</a>
+    <a href="{{ url_for('auth.register') }}">Регистрация</a>
+{% endif %}

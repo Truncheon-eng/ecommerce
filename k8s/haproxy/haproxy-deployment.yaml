@@ -1,0 +1,50 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  namespace: shop
+  name: haproxy-deployment
+  labels:
+    app: haproxy
+
+spec:
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: haproxy
+
+  template:
+    metadata:
+      labels:
+        app: haproxy
+    spec:
+      containers:
+        - name: haproxy
+          image: haproxy:3.0
+          ports:
+            - name: https
+              containerPort: 8443
+
+          volumeMounts:
+            - name: haproxy-config
+              mountPath: /usr/local/etc/haproxy
+              readOnly: true
+
+            - name: haproxy-certs
+              mountPath: /etc/haproxy/certs
+              readOnly: true
+
+      volumes:
+        - name: haproxy-config
+          configMap:
+            name: ecommerce-config
+            items:
+              - key: haproxy.cfg
+                path: haproxy.cfg
+              - key: blocklist.lst
+                path: blocklist.lst
+
+        - name: haproxy-certs
+          persistentVolumeClaim:
+            claimName: haproxy-pvc
+            readOnly: True

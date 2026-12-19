@@ -1,0 +1,16 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: haproxy-pvc
+  namespace: shop
+spec:
+  storageClassName: ""
+  volumeName: haproxy-pv
+  resources:
+    requests:
+      storage: "128Mi" # здесь подразумеваю мебибайты
+    limits:
+      storage: "256Mi" # здесь таке подразумеваю мебибайты
+  volumeMode: "Filesystem"
+  accessModes:
+    - "ReadWriteOnce"

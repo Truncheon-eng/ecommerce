@@ -3,53 +3,443 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="description" content="NOVA — магазин техники и аксессуаров">
-  <title>{% block title %}NOVA — техника для каждого дня{% endblock %}</title>
-  <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='images/favicon.svg') }}">
+  <meta name="theme-color" content="#f7f8fa">
+  <meta name="description" content="Каталог товаров NOVA — стильные и полезные вещи на каждый день.">
+  <title>{% block title %}NOVA — магазин товаров{% endblock %}</title>
   <link rel="stylesheet" href="{{ url_for('static', filename='css/styles.css') }}">
-  {% block head_extra %}{% endblock %}
+  <style>
+    /* Shared storefront layout — intentionally scoped to the header, footer and flash messages. */
+    body { margin: 0; }
+
+    .announcement, .site-header, .site-footer, .flash-stack {
+      font-family: "DM Sans", Manrope, Arial, sans-serif;
+    }
+
+    .announcement *,
+    .site-header *,
+    .site-footer *,
+    .flash-stack * { box-sizing: border-box; }
+
+    .announcement .container,
+    .site-header .container,
+    .site-footer .container,
+    .flash-stack.container {
+      box-sizing: border-box;
+      width: min(calc(100% - 48px), var(--container, 1190px));
+      max-width: none;
+      margin-inline: auto;
+      padding-inline: 0;
+    }
+
+    /* Announcement bar */
+    .announcement {
+      background: #17251f;
+      color: #e7f5e9;
+      font-size: 11px;
+      letter-spacing: .035em;
+    }
+
+    .announcement .announcement__inner {
+      display: flex;
+      align-items: center;
+      min-height: 34px;
+      gap: 9px;
+      padding-block: 4px;
+    }
+
+    .announcement .announcement__dot {
+      flex: 0 0 6px;
+      width: 6px;
+      height: 6px;
+      border-radius: 50%;
+      background: #b9f7a8;
+      box-shadow: 0 0 0 3px #b9f7a821;
+    }
+
+    .announcement .announcement__right {
+      margin-left: auto;
+      color: #aabdb2;
+      font-size: 10px;
+      letter-spacing: .12em;
+      white-space: nowrap;
+    }
+
+    /* Header */
+    .site-header {
+      background: #fff;
+      color: #17251f;
+      border-bottom: 1px solid #e9eee9;
+    }
+
+    .site-header .site-header__inner {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      min-height: 83px;
+      column-gap: clamp(14px, 2.2vw, 35px);
+      row-gap: 8px;
+      padding-block: 8px;
+    }
+
+    .site-header .brand {
+      display: inline-flex;
+      flex: 0 0 auto;
+      align-items: center;
+      gap: 10px;
+      color: #17251f;
+      text-decoration: none;
+    }
+
+    .site-header .brand__word {
+      font-family: Manrope, "DM Sans", Arial, sans-serif;
+      font-size: 34px;
+      line-height: 1;
+      font-weight: 800;
+      letter-spacing: -.105em;
+      padding-right: 6px;
+    }
+
+    .site-header .brand__period, .site-footer .footer-brand span {
+      color: #60b77b;
+    }
+
+    .site-header .brand__symbol {
+      display: grid;
+      flex: 0 0 24px;
+      width: 24px;
+      height: 24px;
+      grid-template-columns: repeat(2, 1fr);
+      grid-template-rows: repeat(2, 1fr);
+      gap: 3px;
+      transform: rotate(-10deg);
+    }
+
+    .site-header .brand__symbol span {
+      display: block;
+      background: #6bac83;
+      border-radius: 3px;
+    }
+
+    .site-header .brand__symbol span:nth-child(2),
+    .site-header .brand__symbol span:nth-child(3) { background: #baf0b3; }
+
+    .site-header .site-nav {
+      display: flex;
+      align-items: center;
+      flex-wrap: wrap;
+      min-width: 0;
+      gap: 6px clamp(14px, 2vw, 30px);
+      margin: 0;
+    }
+
+    .site-header .site-nav__link {
+      position: relative;
+      display: inline-block;
+      padding-block: 15px;
+      color: #607068;
+      font-size: 13px;
+      font-weight: 600;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+
+    .site-header .site-nav__link:hover,
+    .site-header .site-nav__link.is-active { color: #17251f; }
+
+    .site-header .site-nav__link.is-active::after {
+      content: "";
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 8px;
+      height: 2px;
+      background: #79bd8d;
+    }
+
+    .site-header .header-cta {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 12px;
+      margin: 0 0 0 auto;
+      padding: 11px 16px;
+      background: #eff7ee;
+      color: #19382e;
+      border: 1px solid #e3efe2;
+      border-radius: 100px;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+      text-decoration: none;
+    }
+
+    .site-header .header-cta:hover { background: #dcf3d7; }
+    .site-header .header-cta span { font-size: 17px; line-height: 1; }
+
+    /* Authentication controls */
+    .site-header .header-account {
+      display: flex;
+      align-items: center;
+      justify-content: flex-end;
+      flex-wrap: wrap;
+      min-width: 0;
+      max-width: 100%;
+      gap: 8px 12px;
+      margin: 0;
+    }
+
+    .site-header .header-account__name {
+      display: inline-block;
+      max-width: 160px;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      color: #607068;
+      font-size: 13px;
+      font-weight: 600;
+    }
+
+    .site-header .header-account__form { display: inline-flex; margin: 0; }
+
+    .site-header .header-account__action {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      padding: 10px 14px;
+      border: 1px solid #e3efe2;
+      border-radius: 100px;
+      background: #fff;
+      color: #19382e;
+      font: inherit;
+      font-size: 12px;
+      line-height: 1.4;
+      font-weight: 700;
+      text-decoration: none;
+      white-space: nowrap;
+      cursor: pointer;
+    }
+
+    .site-header .header-account__action--primary { background: #eff7ee; }
+    .site-header .header-account__action:hover { background: #dcf3d7; }
+    .site-header .header-account__action[aria-current="page"] { border-color: #79bd8d; }
+
+    /* Flash messages */
+    .flash-stack { padding-block: 16px; }
+    .flash-stack .flash {
+      border: 1px solid #b5ddc5;
+      border-radius: 10px;
+      padding: 11px 16px;
+      margin-bottom: 6px;
+      background: #e9f9ec;
+      color: #19382e;
+      overflow-wrap: anywhere;
+    }
+    .flash-stack .flash--error,
+    .flash-stack .flash--danger {
+      border-color: #f3c5bf;
+      background: #fff0ee;
+      color: #8d2928;
+    }
+
+    /* Footer */
+    .site-footer {
+      background: #173329;
+      color: #eaf5eb;
+      font-size: 13px;
+      line-height: 1.65;
+    }
+
+    .site-footer .footer-main {
+      display: grid;
+      grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr) minmax(0, 1fr);
+      gap: clamp(24px, 4vw, 55px);
+      padding-block: 47px 42px;
+    }
+
+    .site-footer .footer-brand {
+      color: #eaf5eb;
+      font: 800 35px/1 Manrope, Arial, sans-serif;
+      letter-spacing: -.1em;
+    }
+
+    .site-footer .footer-main p {
+      max-width: 280px;
+      margin: 12px 0 0;
+      color: #a5bcb0;
+      font-size: 12px;
+      line-height: 1.8;
+    }
+
+    .site-footer .footer-links {
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      color: #b8cabb;
+      font-size: 12px;
+    }
+
+    .site-footer .footer-links__heading {
+      display: block;
+      margin-bottom: 10px;
+      color: #f2fff3;
+      font-size: 12px;
+      font-weight: 800;
+    }
+
+    .site-footer .footer-links a {
+      color: #b8cabb;
+      text-decoration: none;
+    }
+    .site-footer .footer-links a:hover { color: #fff; text-decoration: underline; }
+    .site-footer .footer-note p { margin-top: 0; }
+
+    .site-footer .footer-bottom {
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      gap: 8px 15px;
+      padding-block: 16px 20px;
+      border-top: 1px solid #ffffff1c;
+      color: #90a99a;
+      font-size: 10px;
+    }
+
+    .site-header :focus-visible, .site-footer :focus-visible {
+      outline: 2px solid #79bd8d;
+      outline-offset: 3px;
+    }
+
+    @media (max-width: 950px) {
+      .site-header .header-cta { margin-left: auto; }
+      .site-header .header-account { margin-left: auto; }
+      .site-header .site-header__inner { column-gap: 18px; }
+    }
+
+    @media (max-width: 700px) {
+      .announcement .container, .site-header .container,
+      .site-footer .container, .flash-stack.container {
+        width: min(calc(100% - 32px), var(--container, 1190px));
+      }
+
+      .announcement .announcement__right { display: none; }
+      .site-header .site-header__inner { min-height: 66px; padding-block: 12px 5px; }
+      .site-header .brand__word { font-size: 29px; }
+      .site-header .header-cta { display: none; }
+      .site-header .header-account { order: 2; flex: 1 1 auto; }
+      .site-header .site-nav {
+        order: 3;
+        flex-basis: 100%;
+        gap: 6px 16px;
+      }
+      .site-header .site-nav__link { padding-block: 8px; }
+      .site-header .site-nav__link.is-active::after { bottom: 1px; }
+      .site-footer .footer-main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px; padding-block: 32px; }
+      .site-footer .footer-note { grid-column: 1 / -1; }
+    }
+
+    @media (max-width: 430px) {
+      .site-header .brand__word { font-size: 26px; }
+      .site-header .brand__symbol { width: 18px; height: 18px; flex-basis: 18px; }
+      .site-header .header-account { column-gap: 6px; }
+      .site-header .header-account__action { padding: 8px 10px; }
+      .site-footer .footer-main { grid-template-columns: minmax(0, 1fr); }
+      .site-footer .footer-note { grid-column: auto; }
+    }
+  </style>
+  {% block extra_css %}{% endblock %}
 </head>
 <body>
-  <div class="announcement">Собираем простые и полезные вещи в одном месте <span aria-hidden="true">✦</span> NOVA shop</div>
+  <div class="announcement">
+    <div class="container announcement__inner">
+      <span class="announcement__dot" aria-hidden="true"></span>
+      <span>Подбираем то, что делает каждый день лучше</span>
+      <span class="announcement__right">NOVA / EVERYDAY ESSENTIALS</span>
+    </div>
+  </div>
+
   <header class="site-header">
-    <div class="container header-inner">
-      <a class="logo" href="{{ url_for('catalog.list_products') }}" aria-label="NOVA — перейти в каталог">
-        <span class="logo-icon" aria-hidden="true">✳</span><span>NOVA<span class="logo-dot">.</span></span>
+    <div class="container site-header__inner">
+      <a class="brand" href="{{ url_for('index') }}" aria-label="NOVA — главная страница">
+        <span class="brand__symbol" aria-hidden="true"><span></span><span></span><span></span><span></span></span>
+        <span class="brand__word">nova<span class="brand__period">.</span></span>
       </a>
-      <nav class="nav-links" aria-label="Основная навигация">
-        <a href="{{ url_for('catalog.list_products') }}" {% if request.endpoint in ['catalog.list_products', 'catalog.product_detail'] %}aria-current="page"{% endif %}>Каталог</a>
-        <a href="{{ url_for('catalog.list_products') }}#about">О магазине</a>
+
+      <nav class="site-nav" aria-label="Основная навигация">
+        <a class="site-nav__link {% if request.endpoint in ('catalog.list_products', 'catalog.product_detail') %}is-active{% endif %}"
+           href="{{ url_for('catalog.list_products') }}"
+           {% if request.endpoint == 'catalog.list_products' %}aria-current="page"{% endif %}>Каталог</a>
+        <a class="site-nav__link {% if request.endpoint == 'cart.view_cart' %}is-active{% endif %}"
+           href="{{ url_for('cart.view_cart') }}"
+           {% if request.endpoint == 'cart.view_cart' %}aria-current="page"{% endif %}>Корзина</a>
+        <a class="site-nav__link" href="#about">О магазине</a>
       </nav>
-      <a href="{{ url_for('cart.view_cart') }}" class="cart-link" aria-label="Открыть корзину">
-        <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="9" cy="21" r="1"/><circle cx="20" cy="21" r="1"/><path d="M1 1h4l2.7 13.4a2 2 0 0 0 2 1.6H20a2 2 0 0 0 2-1.6L23 6H6"/></svg>
-        <span class="cart-link-text">Корзина</span>
-        <span class="cart-count">{{ cart_count|default(0) }}</span>
+
+      <a class="header-cta" href="{{ url_for('catalog.list_products') }}">
+        Смотреть товары <span aria-hidden="true">↗</span>
       </a>
+
+      <nav class="header-account" aria-label="Аккаунт">
+        {% if current_user.is_authenticated %}
+          <span class="header-account__name">
+            {{ current_user.username }}
+          </span>
+
+          <form class="header-account__form"
+                method="post" action="{{ url_for('auth.logout') }}">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="header-account__action">Выйти</button>
+          </form>
+        {% else %}
+          <a class="header-account__action"
+             href="{{ url_for('auth.login') }}"
+             {% if request.endpoint == 'auth.login' %}aria-current="page"{% endif %}>Войти</a>
+          <a class="header-account__action header-account__action--primary"
+             href="{{ url_for('auth.register') }}"
+             {% if request.endpoint == 'auth.register' %}aria-current="page"{% endif %}>Регистрация</a>
+        {% endif %}
+      </nav>
     </div>
   </header>
 
+  {# Flash-сообщения пригодятся для авторизации, корзины и форм. #}
   {% with messages = get_flashed_messages(with_categories=true) %}
     {% if messages %}
       <div class="container flash-stack" role="status" aria-live="polite">
         {% for category, message in messages %}
-          <div class="flash flash--{{ category if category in ('success', 'error', 'warning', 'info') else 'info' }}">{{ message }}</div>
+          <div class="flash flash--{{ category|e }}">{{ message }}</div>
         {% endfor %}
       </div>
     {% endif %}
   {% endwith %}
 
-  <main id="main-content">{% block content %}{% endblock %}</main>
+  <main id="main-content">
+    {% block content %}{% endblock %}
+  </main>
 
   <footer class="site-footer" id="about">
-    <div class="container footer-grid">
+    <div class="container footer-main">
       <div>
-        <div class="footer-brand"><span class="logo-icon" aria-hidden="true">✳</span> NOVA<span class="logo-dot">.</span></div>
-        <p>Гаджеты, которые делают повседневные задачи немного приятнее.</p>
+        <div class="footer-brand">nova<span>.</span></div>
+        <p>Продуманные вещи для работы, отдыха и повседневной жизни.</p>
       </div>
-      <div class="footer-info"><span>Магазин</span><a href="{{ url_for('catalog.list_products') }}">Все товары</a><a href="{{ url_for('cart.view_cart') }}">Корзина</a></div>
-      <div class="footer-info"><span>Первый этап MVP</span><p>Демонстрационный интерфейс магазина на Flask и Jinja2.</p></div>
+      <div class="footer-links">
+        <span class="footer-links__heading">Навигация</span>
+        <a href="{{ url_for('catalog.list_products') }}">Все товары</a>
+        <a href="{{ url_for('cart.view_cart') }}">Корзина</a>
+        <a href="#main-content">Наверх ↑</a>
+      </div>
+      <div class="footer-note">
+        <span class="footer-links__heading">О проекте</span>
+        <p>Демонстрационный интерфейс интернет-магазина на Flask и Jinja2.</p>
+      </div>
     </div>
-    <div class="container footer-bottom"><span>© 2026 NOVA shop</span><span>Сделано с вниманием к деталям</span></div>
+    <div class="container footer-bottom">
+      <span>© NOVA Store</span>
+      <span>Сделано с вниманием к деталям ✦</span>
+    </div>
   </footer>
+
+  {% block extra_js %}{% endblock %}
 </body>
 </html>
