@@ -29,6 +29,11 @@ minikube image load <image-name>:<image-tag> -p <minikube-profile>
 ```shell
 minikube service haproxy-nodeport -n shop --url
 ```
+## Архитектурная схема развернутого окружения
+Схема реализованного окружения:
+
+![Архитектурная схема k8s](docs/screenshots/k8s-arch-result.png)
+
 ## Этап 6
 В рамках данного этапа необходимо было выполнить следующие три пункта:
 - настроить несколько pod-ов (в данном случае в `k8s/web/web-deployment.yaml` кол-во подов было равно 3);
