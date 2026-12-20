@@ -67,6 +67,7 @@ kubectl delete -f ./k8s/network-policies/dns-np.yaml
 ```
 
 И получим:
+
 ![Работоспособность HTTP](docs/screenshots/10-np-03.png)
 
 ## Этап 6
