@@ -252,7 +252,7 @@ count(kube_pod_status_phase{phase="Running"})
 
 ![Результат отображения в grafana второго deployment-а](docs/screenshots/08-grafana-2.png)
 
-![Результат отображения в grafana третьего deployment-а](docs/screenshots/08-grfana-3.png)
+![Результат отображения в grafana третьего deployment-а](docs/screenshots/08-grafana-3.png)
 
 - получение временного ряда в **prometheus**:
-![Получение временного ряда в prometheus](docs/screenshots/09-grafana-1.png)
+![Получение временного ряда в prometheus](docs/screenshots/09-prometheus-1.png)
