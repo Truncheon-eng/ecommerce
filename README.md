@@ -28,11 +28,46 @@ minikube image load <image-name>:<image-tag> -p <minikube-profile>
 - для проверки работоспособности данного проекта в `minikube` необходимо реализовать отдельный port-forwarding:
 ```shell
 minikube service haproxy-nodeport -n shop --url
+minikube service alert-nodeport -n monitoring --url
+minikube service prometheus-nodeport -n monitoring --url
 ```
 ## Архитектурная схема развернутого окружения
 Схема реализованного окружения:
 
 ![Архитектурная схема k8s](docs/screenshots/k8s-arch-result.png)
+
+## Этап 4
+В рамках данного этапа необходимо было реализовать сегментацию сетей микросервисов.
+
+Для решения данной задачи было принято решение использовать объекты типа **NetworkPolicy**, в рамках которого можно разрешать или запрещать входной\/выходной трафик.
+
+Все необходимые политики можно найти по следующей [ссылке](https://github.com/Truncheon-eng/ecommerce/tree/microservices-k8s/k8s/network-policies).
+
+Главное, чтобы хотелось отметить:
+- реализованные default-deny Ingress и Egress политики в рамках следующего [манифеста](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/network-policies/default-deny.yaml);
+- реализованные [политики](https://github.com/Truncheon-eng/ecommerce/blob/microservices-k8s/k8s/network-policies/dns-np.yaml) для разрешения DNS запросов;
+
+С помощью следующей команды создадим pod на основе образа `busybox`:
+```shell
+kubectl run -i -t busybox --image=busybox --restart=Never
+```
+
+Далее проверим работу DNS протокола, обратившись, например, к `web-headless-service` изнутри окружения:
+![Работоспособность DNS](docs/screenshots/10-np-01.png)
+
+После проверим, например, доступность по HTTP одного из pod-ов Deployment-а `web-deployment`(не должно сработать):
+![Неработоспособность HTTP](docs/screenshots/10-np-02.png)
+
+
+Для данного тестового сценария можно попытаться удалить default-deny Ingress и Egress политики с поомщью команды:
+```shell
+kubectl delete -f ./k8s/network-policies/default-deny.yaml
+kubectl delete -f ./k8s/network-policies/web-np.yaml
+kubectl delete -f ./k8s/network-policies/dns-np.yaml
+```
+
+И получим:
+![Работоспособность HTTP](docs/screenshots/10-np-03.png)
 
 ## Этап 6
 В рамках данного этапа необходимо было выполнить следующие три пункта:
@@ -166,3 +201,57 @@ kubectl rollout restart deployments/haproxy-deployment
 ![Блокировка LFI](docs/screenshots/05-lfi-5.png)
 - XSS инъекция:
 ![Блокировка XSS](docs/screenshots/06-xss-6.png)
+
+## Этап 9
+В рамках данного этапа проекта необходимо было развернуть систему монитринга (точнее Prometheus и Grafana).
+
+В качестве reference-а была взята данная [статья](https://savitojs.github.io/k8s-learn-by-doing/labs/observability/prometheus-grafana/).
+
+Опишем основную последовательность действий:
+- для начала необходимо было поменять кол-во выделенной RAM:
+```shell
+docker update --memory=8g <docker-container>
+```
+- далее необходимо было подтянуть уже готовый репозиторий под названием **prometheus-community** и на всякий случай обновить его, если он был заранее предустановлен:
+```shell
+helm repo add prometheus-community https://prometheus-community.github.io/helm-charts
+helm repo update
+```
+- после необходимо было создать все k8s объекты, необходиме для получения метрик:
+```shell
+helm install monitoring prometheus-community/kube-prometheus-stack \
+    --namespace monitoring \
+    --create-namespace \
+    --set grafana.adminPassword=<password> \
+    --set prometheus.prometheusSpec.retention=2h \
+    --kube-context=<name-of-profile>
+```
+
+В качестве PromQL запросов можно использовать запросы из следующего списка:
+```yaml
+# CPU usage per pod
+rate(container_cpu_usage_seconds_total{namespace="monitoring"}[5m])
+
+# Memory usage per pod
+container_memory_working_set_bytes{namespace="monitoring"}
+
+# Pod restart count
+kube_pod_container_status_restarts_total{namespace="monitoring"}
+
+# Number of running pods
+count(kube_pod_status_phase{phase="Running"})
+```
+
+В качестве проверки можно запустить нагрузочное тестирование посредством использование `fortio` в конечном итоге из-за выбранного алгоритма балансировки (а именно ** roundrobin**) получим одинаковую картину использования CPU:
+- нагрузочное тестирование:
+![Результат нагрузочного тестирования с использованием fortio](docs/screenshots/07-fortio-1.png)
+
+- результат, отображаемый в **grafana**:
+![Результат отображения в grafana первого deployment-а](docs/screenshots/08-grafana-1.png)
+
+![Результат отображения в grafana второго deployment-а](docs/screenshots/08-grafana-2.png)
+
+![Результат отображения в grafana третьего deployment-а](docs/screenshots/08-grfana-3.png)
+
+- получение временного ряда в **prometheus**:
+![Получение временного ряда в prometheus](docs/screenshots/09-grafana-1.png)
